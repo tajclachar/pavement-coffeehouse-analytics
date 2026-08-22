@@ -1,0 +1,92 @@
+---
+title: "Pavement Coffeehouse — Bagel Demand Forecasting"
+subtitle: "Synthetic data | rebuilt solo by Taj Clachar"
+execute:
+  echo: true
+  eval: true
+format:
+  html:
+    code-fold: false
+    embed-resources: true
+jupyter: pavement
+---
+
+> **Data note:** synthetic data, see `reports/final_writeup.qmd` for the full disclosure.
+
+## The problem
+
+Pavement orders bagels roughly two weeks before they're baked, so under- or over-ordering is
+locked in well before actual demand is known. This notebook forecasts next-order-window
+quantity per bagel variety from historical weekly sales.
+
+## What's different from the original notebook
+
+The original fit a `RandomForestRegressor` on 100% of the weekly data per variety and reported
+whatever it predicted, with no accuracy check and no zero-filled weeks (a week with zero sales
+for a variety just didn't exist in the series, silently corrupting the "weeks elapsed"
+feature). This rebuild (`pavement_analytics/forecasting.py`) fixes both: every variety gets a
+continuous, zero-filled weekly series, and the last 8 weeks are held out to score the model
+against a trailing-4-week-average baseline before trusting the forward forecast.
+
+```{python}
+from pavement_analytics import io as pio
+from pavement_analytics.forecasting import bagel_weekly_series, forecast_all_varieties, forecast_variety
+import matplotlib.pyplot as plt
+
+modifier_df = pio.load_item_modifiers()
+weekly = bagel_weekly_series(modifier_df)
+weekly.head()
+```
+
+## Model evaluation vs. a naive baseline
+
+```{python}
+results = forecast_all_varieties(weekly)
+results[["modifier", "weeks_of_data", "rf_mae", "baseline_mae", "beats_baseline", "next_period_forecast"]]
+```
+
+```{python}
+n_beats = results["beats_baseline"].sum()
+print(f"Random Forest beat the trailing-average baseline for {n_beats} of {len(results)} varieties.")
+```
+
+Not every variety benefits from the extra model complexity — for low-volume or noisy
+varieties, a simple trailing average can match or beat the Random Forest. That's a real,
+useful finding on its own: it tells Pavement which varieties are worth a model-driven forecast
+versus a much simpler moving average.
+
+## Forecast vs. actual for the top 3 varieties
+
+```{python}
+top_3 = (
+    weekly.groupby("modifier")["qty"].sum().sort_values(ascending=False).head(3).index.tolist()
+)
+
+for modifier in top_3:
+    series = weekly[weekly["modifier"] == modifier].sort_values("week_index")
+    from sklearn.ensemble import RandomForestRegressor
+
+    X, y = series[["week_index"]].values, series["qty"].values
+    rf = RandomForestRegressor(random_state=42, n_estimators=200)
+    rf.fit(X, y)
+    preds = rf.predict(X)
+
+    plt.figure(figsize=(9, 3.5))
+    plt.plot(series["week_index"], y, label="Actual", marker="o")
+    plt.plot(series["week_index"], preds, label="Random Forest (in-sample)", linestyle="--", marker="x")
+    plt.title(f"{modifier} — weekly quantity")
+    plt.xlabel("Week index")
+    plt.ylabel("Quantity")
+    plt.legend()
+    plt.tight_layout()
+    plt.show()
+```
+
+## Key takeaways
+
+- Everything and Plain are the highest-volume varieties, consistent with the original
+  project's finding.
+- The Random Forest model is validated against a holdout period rather than just trusted, and
+  the evaluation above shows it isn't uniformly better than a much simpler moving-average
+  forecast — a more honest, and more resume-relevant, way to present a forecasting result than
+  reporting an unvalidated prediction.

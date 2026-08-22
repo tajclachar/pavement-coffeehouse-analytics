@@ -1,0 +1,64 @@
+---
+title: "Pavement Coffeehouse — Market Basket / Association Rules"
+subtitle: "Synthetic data | rebuilt solo by Taj Clachar"
+execute:
+  echo: true
+  eval: true
+format:
+  html:
+    code-fold: false
+    embed-resources: true
+jupyter: pavement
+---
+
+> **Data note:** synthetic data, see `reports/final_writeup.qmd` for the full disclosure.
+
+```{python}
+from pavement_analytics import io as pio
+from pavement_analytics.association_rules import build_baskets, mine_rules
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+selection_df = pio.load_item_selection()
+baskets = build_baskets(selection_df)
+rules = mine_rules(baskets, min_support=0.01, min_lift=1.0)
+rules[["rule", "support", "confidence", "lift"]].head(20)
+```
+
+## Top rules by lift
+
+```{python}
+top_rules = rules.head(20)
+plt.figure(figsize=(9, 5))
+sns.barplot(x="lift", y="rule", data=top_rules, color="#8C5E58")
+plt.title("Top Association Rules by Lift (synthetic data)")
+plt.xlabel("Lift")
+plt.ylabel("")
+plt.tight_layout()
+plt.show()
+```
+
+## Menu item → category mapping used for basket mining
+
+```{python}
+from pavement_analytics.features import categorize_menu_item
+import polars as pl
+
+menu_item_category = (
+    selection_df
+    .with_columns(pl.col("menu_item").map_elements(categorize_menu_item, return_dtype=pl.Utf8).alias("category"))
+    .select(["menu_item", "category"])
+    .unique()
+    .sort("category")
+)
+menu_item_category
+```
+
+## Key takeaways
+
+- Bagels pair strongly with both hot and iced coffee, and bagel sandwiches pair with
+  "other drinks" (juices, kombucha, sodas) — both are deliberate pairing affinities encoded in
+  `pavement_synth/calibration.py`'s `PAIRING_BOOST`, and both echo the original project's
+  "espresso → pastry" and "other drinks → bagel sandwich" findings.
+- These are exactly the kind of pairings worth turning into a bundled combo or a
+  suggested-add-on prompt in online ordering.

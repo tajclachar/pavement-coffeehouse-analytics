@@ -1,0 +1,99 @@
+---
+title: "Pavement Coffeehouse — Seasonal Sales Trends"
+subtitle: "Synthetic data | rebuilt solo by Taj Clachar"
+execute:
+  echo: true
+  eval: true
+format:
+  html:
+    code-fold: false
+    embed-resources: true
+jupyter: pavement
+---
+
+> **Data note:** every row analyzed here is synthetically generated (see
+> `src/pavement_synth/`) to mimic realistic café POS patterns. No real
+> Pavement Coffeehouse figures are used or reproducible from this notebook.
+
+```{python}
+from pavement_analytics import io as pio
+from pavement_analytics.features import add_season
+import plotly.express as px
+
+coffee_colors = ["#4B2E2B", "#A9746E", "#C89F9C", "#DCC6B0", "#8C5E58", "#5C4033"]
+
+selection_df = pio.load_item_selection()
+selection_df = add_season(selection_df, "sent_dt")
+selection_df.head()
+```
+
+## Top items by season
+
+```{python}
+import polars as pl
+
+top_items_by_season = (
+    selection_df.group_by(["season", "menu_item"])
+    .agg(pl.len().alias("item_count"))
+    .sort(["season", "item_count"], descending=True)
+)
+
+top_3_per_season = (
+    top_items_by_season
+    .with_columns((-pl.col("item_count").cast(pl.Int64)).rank("dense").over("season").alias("rank"))
+    .filter(pl.col("rank") <= 3)
+    .sort(["season", "rank"])
+)
+top_3_per_season
+```
+
+```{python}
+fig = px.bar(
+    top_3_per_season,
+    x="season", y="item_count", color="menu_item", text="item_count",
+    barmode="group", title="Top 3 Menu Items per Season (synthetic data)",
+    color_discrete_sequence=coffee_colors,
+)
+fig.update_layout(width=1000, height=500, xaxis_title="Season", yaxis_title="Item Count")
+fig.update_traces(textposition="outside")
+fig.show()
+```
+
+## Gross sales by menu group and season
+
+```{python}
+gross_by_group = (
+    selection_df
+    .with_columns(pl.col("gross_price").cast(pl.Float64))
+    .group_by(["season", "menu_group"])
+    .agg(pl.col("gross_price").sum().alias("gross_sales"))
+    .sort(["season", "gross_sales"], descending=True)
+)
+
+fig = px.bar(
+    gross_by_group, x="season", y="gross_sales", color="menu_group",
+    barmode="group", title="Gross Sales per Menu Group by Season (synthetic data)",
+    color_discrete_sequence=coffee_colors,
+)
+fig.update_layout(width=1000, height=500, yaxis=dict(showticklabels=False), yaxis_title="")
+fig.show()
+```
+
+## Key takeaways
+
+```{python}
+top_group_per_season = (
+    gross_by_group
+    .with_columns((-pl.col("gross_sales")).rank("dense").over("season").alias("rank"))
+    .filter(pl.col("rank") == 1)
+    .select(["season", "menu_group"])
+)
+top_group_per_season
+```
+
+- Bagel-family items (`Bagels`, `Bagel Sandwiches`) are calibrated as the highest-weight
+  category year-round, consistent with the original project's finding that bagels were the
+  most popular item across all seasons.
+- Iced-drink categories are weighted up in summer and down in winter (and the reverse for hot
+  drinks) in the generator's calibration, and the chart above shows that swing carrying through
+  the full pipeline end to end.

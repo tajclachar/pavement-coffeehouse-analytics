@@ -1,0 +1,94 @@
+---
+title: "Pavement Coffeehouse — Online vs. In-Store Orders"
+subtitle: "Synthetic data | rebuilt solo by Taj Clachar"
+execute:
+  echo: true
+  eval: true
+format:
+  html:
+    code-fold: false
+    embed-resources: true
+jupyter: pavement
+---
+
+> **Data note:** synthetic data, see `reports/final_writeup.qmd` for the full disclosure.
+
+```{python}
+from pavement_analytics import io as pio
+import polars as pl
+import plotly.express as px
+
+order_df = pio.load_order_details()
+order_df = order_df.with_columns(
+    pl.when(pl.col("order_source") == "In Store").then(pl.lit("In Store")).otherwise(pl.lit("Online")).alias(
+        "purchase_type"
+    )
+)
+order_df["order_source"].unique()
+```
+
+## Total sales split
+
+```{python}
+sales_comparison = order_df.with_columns(pl.col("total").cast(pl.Float64)).group_by("purchase_type").agg(
+    pl.col("total").sum().alias("total_sales"),
+    pl.col("total").mean().alias("avg_order_size"),
+    pl.len().alias("order_count"),
+).to_pandas()
+
+fig = px.pie(
+    sales_comparison, values="total_sales", names="purchase_type",
+    title="In-Store vs. Online Total Sales (synthetic data)",
+    color="purchase_type",
+    color_discrete_map={"In Store": "#A67B5B", "Online": "antiquewhite"},
+    hole=0.3,
+)
+fig.update_traces(textinfo="percent", texttemplate="%{label}<br>%{percent}")
+fig.show()
+```
+
+## Average order value
+
+```{python}
+fig = px.bar(
+    sales_comparison, x="purchase_type", y="avg_order_size",
+    title="Average Order Size (synthetic data)",
+    color="purchase_type", color_discrete_map={"In Store": "#A67B5B", "Online": "antiquewhite"},
+)
+fig.update_yaxes(tickprefix="$", tickformat=".2f")
+fig.update_layout(template="simple_white", showlegend=False)
+fig.show()
+```
+
+## Online channel breakdown
+
+```{python}
+online_only = order_df.filter(pl.col("purchase_type") == "Online")
+by_source = (
+    online_only.with_columns(pl.col("total").cast(pl.Float64))
+    .group_by("order_source")
+    .agg(pl.col("total").sum().alias("total_sales"))
+    .to_pandas()
+)
+
+fig = px.pie(
+    by_source, values="total_sales", names="order_source",
+    title="Online Sale Distribution by Channel (synthetic data)", hole=0.3,
+)
+fig.update_traces(textinfo="percent", texttemplate="%{label}<br>%{percent}")
+fig.show()
+```
+
+## Key takeaways
+
+```{python}
+totals = sales_comparison.set_index("purchase_type")["total_sales"]
+online_share = totals["Online"] / totals.sum()
+print(f"Online share of total revenue: {online_share:.1%}")
+```
+
+- Online is calibrated to a meaningful-but-minority revenue channel (target ~1/3 of revenue,
+  see `calibration.ORDER_SOURCE_WEIGHTS`) — the printed share above should land close to that.
+- `Branded Online Ordering` is weighted as the largest single online channel in the
+  calibration, ahead of third-party delivery apps, matching the original project's qualitative
+  finding about the branded site.

@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+*.egg-info/
+.DS_Store
+
+# Generated artifacts -- fully reproducible via `python -m pavement_analytics.pipeline --generate`
+data/raw/
+data/combined/
+reports/output/
+reports/*.html
+reports/*_files/
+reports/*.quarto_ipynb
+.quarto/

@@ -1,0 +1,98 @@
+---
+title: "Pavement Coffeehouse Analytics"
+subtitle: "A solo rebuild of a real café operations-analytics project, on fully synthetic data"
+author: "Taj Clachar"
+execute:
+  echo: true
+  eval: true
+format:
+  html:
+    code-fold: false
+    embed-resources: true
+    toc: true
+jupyter: pavement
+---
+
+## Data disclosure
+
+Pavement Coffeehouse is a real café chain in Boston. **The dataset used in this project is
+not.** Every row here is fabricated by `src/pavement_synth/`, calibrated to produce realistic
+*patterns* (busy mid-mornings, bagels as the top seller, online orders as a meaningful-but-
+minority revenue channel) without using, scaling, or deriving from any real transaction, real
+customer, or real revenue figure. See `README.md` for the full explanation and
+`src/pavement_synth/calibration.py` for every parameter that shapes the data.
+
+This project began as a group project analyzing Pavement's real Symphony-location POS data in
+a college course. This version was rebuilt solo — every line of the pipeline, the model
+validation, and the tests below — using only the public menu and a handful of already-public,
+qualitative takeaways (e.g. "bagels are the top seller," "9am–1pm is the busiest window") as a
+loose target for the synthetic data's realism.
+
+## Executive summary
+
+Using a reproducible, tested Python pipeline (`polars` for transformation, `scikit-learn` for
+forecasting, `mlxtend` for market-basket mining), this project analyzes ~87,000 synthetic
+orders across an 18-month window to answer four operational questions: when are bagels
+selling, when is the café busiest, how much of the business is online, and which items get
+ordered together. A Random Forest bagel-demand forecaster is evaluated against a naive
+baseline rather than trusted blindly, and an Apriori-based market-basket analysis surfaces
+pairing opportunities for bundling.
+
+```{python}
+from pavement_analytics import io as pio
+
+order_df = pio.load_order_details()
+selection_df = pio.load_item_selection()
+modifier_df = pio.load_item_modifiers()
+
+print(f"{order_df.height:,} orders")
+print(f"{selection_df.height:,} line items")
+print(f"{modifier_df.height:,} modifiers")
+print(f"Date range: {order_df['opened_dt'].min()} to {order_df['opened_dt'].max()}")
+```
+
+## What's in this project
+
+| Report | Question |
+|---|---|
+| [`seasonal_trends.qmd`](seasonal_trends.html) | What sells, and how does it shift by season? |
+| [`peak_hours.qmd`](peak_hours.html) | When is the café busiest? |
+| [`online_vs_instore.qmd`](online_vs_instore.html) | How much revenue is online, and through which channel? |
+| [`bagel_forecast.qmd`](bagel_forecast.html) | How many bagels of each variety should be ordered next? |
+| [`association_rules.qmd`](association_rules.html) | Which items get bought together? |
+
+## Engineering approach (why this is a rebuild, not a re-run)
+
+- **Synthetic-but-faithful data**: `pavement_synth` generates linked Order Details / Item
+  Selection / Item Modifier exports in the *exact* schema of a real Toast POS export — same
+  columns, same date formatting, same per-month file layout — so the pipeline downstream is
+  identical to what it would be against real data.
+- **No duplicated logic**: column cleaning, season/time-block bucketing, and menu-item
+  categorization live once in `pavement_analytics/{io,features}.py` and are imported by every
+  report, instead of being pasted into each notebook.
+- **A validated forecasting model, not an asserted one**: `forecasting.py` holds out the last
+  8 weeks per bagel variety and reports Random Forest MAE/RMSE against a trailing-average
+  baseline — see `bagel_forecast.qmd` for the result, including the varieties where the
+  simpler baseline wins.
+- **Tests**: `tests/` covers the non-trivial transform functions (season/time-block bucketing,
+  menu categorization, column-name cleaning) with `pytest`.
+- **One command, end to end**: `python -m pavement_analytics.pipeline --generate` regenerates
+  the synthetic data and reruns every analysis, writing output tables to `reports/output/`.
+
+## Overall recommendations (illustrative, based on synthetic-data patterns)
+
+1. Concentrate staffing and food prep around the 9am–1pm window.
+2. Use the bagel forecaster for high-confidence varieties (where it beats the naive baseline)
+   and fall back to a simple trailing average for the rest — don't apply one model
+   indiscriminately.
+3. Bundle bagels with coffee, and "other drinks" with bagel sandwiches, based on the
+   association-rule findings.
+4. Continue investing in the branded online ordering channel, calibrated here as the largest
+   single online revenue source.
+
+## Conclusion
+
+This rebuild keeps both machine-learning components from the original project — Random Forest
+demand forecasting and Apriori market-basket mining — while adding the validation, testing,
+and reproducibility a data/analytics-engineering-flavored version of this project should have
+had from the start.

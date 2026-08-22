@@ -1,0 +1,73 @@
+---
+title: "Pavement Coffeehouse — Peak Order Times"
+subtitle: "Synthetic data | rebuilt solo by Taj Clachar"
+execute:
+  echo: true
+  eval: true
+format:
+  html:
+    code-fold: false
+    embed-resources: true
+jupyter: pavement
+---
+
+> **Data note:** synthetic data, see `reports/final_writeup.qmd` for the full disclosure.
+
+```{python}
+from pavement_analytics import io as pio
+from pavement_analytics.features import add_time_block, TIME_BLOCK_ORDER
+import plotly.express as px
+
+coffee_colors = ["#3E2723", "#5D4037", "#7B5E57", "#A9746E", "#C9A18A", "#EBD8C3"]
+
+order_df = pio.load_order_details()
+order_df = add_time_block(order_df, "opened_dt")
+order_df.head()
+```
+
+## Orders by time block
+
+```{python}
+fig = px.histogram(
+    order_df.drop_nulls("time_block"), x="time_block",
+    category_orders={"time_block": TIME_BLOCK_ORDER},
+    title="Pavement Orders by Time of Day (synthetic data)",
+    color="time_block", color_discrete_sequence=coffee_colors,
+)
+fig.update_layout(xaxis_title="Time of Day", yaxis_title="Number of Orders", showlegend=False)
+fig.show()
+```
+
+## Average order value by time block
+
+```{python}
+import polars as pl
+
+revenue_by_block = (
+    order_df.drop_nulls("time_block")
+    .with_columns(pl.col("amount").cast(pl.Float64))
+    .group_by("time_block")
+    .agg(pl.col("amount").mean().alias("mean_order_amount"))
+    .to_pandas()
+)
+
+fig = px.bar(
+    revenue_by_block, x="time_block", y="mean_order_amount",
+    title="Average Order Total by Time of Day (synthetic data)",
+    category_orders={"time_block": TIME_BLOCK_ORDER},
+    color="time_block", color_discrete_sequence=coffee_colors,
+)
+fig.update_layout(xaxis_title="Time of Day", yaxis_title="Mean Order Amount ($)", showlegend=False)
+fig.show()
+```
+
+## Key takeaways
+
+- Mid-morning (9–11am) and midday (11am–1pm) are the busiest windows by order volume, matching
+  the `HOURLY_WEIGHTS` peak built into the generator's calibration — staffing/prep should be
+  concentrated here.
+- Unlike the original project, this rebuild's generator does not model a price-vs-time-of-day
+  relationship, so average order value here is roughly flat across the day rather than
+  declining in the afternoon. That's an intentional simplification, not a rediscovered
+  finding — a natural next step would be to add that effect to `pavement_synth/calibration.py`
+  if reproducing it mattered for the story being told.
