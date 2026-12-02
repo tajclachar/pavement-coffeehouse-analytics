@@ -51,6 +51,18 @@ print(f"{modifier_df.height:,} modifiers")
 print(f"Date range: {order_df['opened_dt'].min()} to {order_df['opened_dt'].max()}")
 ```
 
+## Key findings at a glance
+
+![Top items by season](../assets/top_items_by_season.png)
+
+![Orders by time of day](../assets/peak_hours.png)
+
+![Online vs. in-store revenue](../assets/online_vs_instore.png)
+
+![Bagel forecast vs. naive baseline](../assets/bagel_forecast.png)
+
+![Top association rules by lift](../assets/association_rules.png)
+
 ## What's in this project
 
 | Report | Question |
