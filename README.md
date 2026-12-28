@@ -1,8 +1,8 @@
 # Pavement Coffeehouse Analytics
 
-A café operations-analytics pipeline: seasonal sales trends, peak-hour staffing signals,
-online-vs-in-store revenue mix, Random Forest bagel-demand forecasting, and Apriori
-market-basket mining — built on synthetic Toast-POS-style data.
+**[See the full report](https://tajclachar.github.io/pavement-coffeehouse-analytics/)**
+
+What sells at a café, when is it busiest, and how many bagels should they make next week? This project answers all of that with one command, using fake data I generated to look like a real café's sales export.
 
 ## Data disclosure
 
